@@ -260,7 +260,7 @@ section.stage { overflow: auto; padding: 22px 26px 40vh; min-width: 0; scroll-be
   color: var(--muted); font-family: -apple-system, BlinkMacSystemFont, "Inter", system-ui, sans-serif; font-size: 11.5px;
   background: repeating-linear-gradient(135deg, transparent 0 6px, var(--rule-soft) 6px 7px);
 }
-.row.gap .cd { padding-left: 8px; opacity: .9; }
+.row.gap .cd { padding-left: 8px; opacity: .9; display: inline-flex; align-items: center; }
 .row.gap.scoped {
   background:
     linear-gradient(90deg, color-mix(in srgb, var(--accent) 11%, transparent), transparent 70%),
@@ -274,8 +274,12 @@ section.stage { overflow: auto; padding: 22px 26px 40vh; min-width: 0; scroll-be
 .row.gap .sep { color: var(--faint); margin: 0 8px; }
 .row.gap .gn {
   font: 10.5px/16px -apple-system, BlinkMacSystemFont, "Inter", system-ui, sans-serif; color: var(--muted);
-  border: 1px solid var(--rule); border-radius: 99px; padding: 0 7px; margin-right: 10px;
+  background: var(--panel); border: 1px solid var(--rule); border-radius: 99px; padding: 0 7px; margin: 0 6px 0 0;
+  cursor: pointer; transition: color .15s, border-color .15s;
 }
+.row.gap .gn + .sc { margin-left: 4px; }
+.row.gap .gn:hover { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 50%, transparent); }
+.row.gap .gn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .row.note .cd { color: var(--muted); font-style: italic; }
 .row .cd i { font-style: normal; }
 .cd * { transition: color .5s ease; }
@@ -478,9 +482,9 @@ kbd { font: 11px ui-monospace, Menlo, monospace; }
   <button class="tag" id="partial" hidden>Partial</button>
   <div class="spacer"></div>
   <div class="controls">
-    <button class="btn" id="less" title="Less context (-)" aria-label="Less context">−</button>
+    <button class="btn" id="less" title="Fewer unchanged lines around changes (−)" aria-label="Fewer unchanged lines">−</button>
     <span class="ctx-readout mono" id="ctx"></span>
-    <button class="btn" id="more" title="More context (+)" aria-label="More context">+</button>
+    <button class="btn" id="more" title="More unchanged lines around changes (+)" aria-label="More unchanged lines">+</button>
     <button class="btn" id="full" title="Whole files (f)">Whole files</button>
     <button class="btn" id="filesbtn" title="Choose files (/)" aria-expanded="false" aria-controls="files">Files</button>
     <a class="btn" id="download" hidden title="Download this page as a single HTML file">Download</a>
@@ -527,13 +531,14 @@ kbd { font: 11px ui-monospace, Menlo, monospace; }
     <dt>Home / End</dt><dd>First / last step</dd>
     <dt>⇧→ / ⇧←</dt><dd>Next chapter / start of chapter</dd>
     <dt>j / k</dt><dd>Scroll code</dd>
-    <dt>+ / −</dt><dd>More / less context</dd>
-    <dt>0</dt><dd>Reset context</dd>
+    <dt>+ / −</dt><dd>Show more / fewer unchanged lines around each change</dd>
+    <dt>0</dt><dd>Reset, closing any opened gaps</dd>
     <dt>f</dt><dd>Toggle whole files</dd>
     <dt>/</dt><dd>Choose which files to show</dd>
     <dt>t</dt><dd>Toggle theme</dd>
     <dt>drag the divider</dt><dd>Resize the story panel; double-click to reset</dd>
     <dt>?</dt><dd>This help</dd>
+    <dt>click “N hidden”</dt><dd>Show that gap’s lines</dd>
     <dt>click a line</dt><dd>Show where it came from and where it goes</dd>
     <dt>Tab, then ↑ ↓</dt><dd>Select lines in a diff; ← → scroll it</dd>
     <dt>[ ]</dt><dd>Follow the selected line back or forward</dd>
@@ -564,7 +569,9 @@ const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const EASE = "cubic-bezier(.3,.7,.2,1)";
 const ROW_H = 21;
 
-const state = { step: 0, ctx: D.context, full: false, focus: null, sel: null, omittedOpen: false, hidden: new Set() };
+// revealed: unchanged lines opened one gap at a time. Line IDs survive steps,
+// so an opened line stays open wherever it's unchanged context.
+const state = { step: 0, ctx: D.context, full: false, focus: null, sel: null, omittedOpen: false, hidden: new Set(), revealed: new Set() };
 let shown = null;      // model currently displayed (or being animated to)
 let gen = 0;           // transition generation; stale continuations bail out
 let running = [];      // animations of the transition in flight
@@ -709,6 +716,7 @@ function buildCard(file, index) {
     for (let m = lo; m <= hi; m++) show[m] = 1;
   });
   if (state.full) show.fill(1);
+  else merged.forEach((r, k) => { if (state.revealed.has(r.id)) show[k] = 1; });
   let first = -1, last = -1;
   const named = new Set();
   for (let k = 0; k < merged.length;) {
@@ -727,7 +735,13 @@ function buildCard(file, index) {
       // above still encloses later gaps that fall inside it.
       const scope = (e < merged.length ? scopeOf(merged, show, e, file.path) : []).filter((h) => !named.has(h.id));
       for (const h of scope) named.add(h.id);
-      rows.push({ key: "g:" + merged[k].id, kind: "gap", n, scope, text: `${n} unchanged line${n === 1 ? "" : "s"}${where}` });
+      // Keyed by the line after the gap, so showing its top lines keeps the row.
+      rows.push({
+        key: "g:" + (e < merged.length ? merged[e].id : "end:" + file.path), kind: "gap", n, scope,
+        text: `${n} unchanged line${n === 1 ? "" : "s"}${where}`,
+        ids: merged.slice(k, e).map((r) => r.id),
+        above: k > 0 ? "l:" + merged[k - 1].id : null, below: e < merged.length ? "l:" + merged[e].id : null,
+      });
       k = e;
     }
   }
@@ -834,13 +848,16 @@ function fillRow(el, r) {
   if (r.id != null) {
     if (!el._filled) { cd.innerHTML = lineHtml(r.id) || " "; el._filled = true; }
     el.removeAttribute("title");
-  } else if (r.scope && r.scope.length) {
-    const inner = r.scope[r.scope.length - 1];
-    el.classList.add("scoped");
-    no.textContent = inner.no;
-    el.title = `${r.n} hidden line${r.n === 1 ? "" : "s"}; enclosing scope from line ${inner.no}`;
-    const html = `<span class="gn">${r.n} hidden</span>`
-      + r.scope.map((h) => `<span class="sc">${lineHtml(h.id).replace(/^\s+/, "")}</span>`).join(`<span class="sep">›</span>`);
+  } else if (r.kind === "gap") {
+    const scoped = r.scope && r.scope.length;
+    const inner = scoped && r.scope[r.scope.length - 1];
+    el.classList.toggle("scoped", !!scoped);
+    if (scoped) no.textContent = inner.no;
+    el.title = scoped ? `${r.n} hidden line${r.n === 1 ? "" : "s"}; enclosing scope from line ${inner.no}` : "";
+    // Controls sit inside the row, so a gap costs no more height than before.
+    const all = `<button class="gn" data-reveal title="Show ${r.n === 1 ? "this line" : `all ${r.n} lines`}">${scoped ? `${r.n} hidden` : esc(r.text)}</button>`;
+    const html = all + (scoped
+      ? r.scope.map((h) => `<span class="sc">${lineHtml(h.id).replace(/^\s+/, "")}</span>`).join(`<span class="sep">›</span>`) : "");
     if (el._html !== html) {
       if (el._html !== undefined && !reduced) cd.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 380, easing: "ease-out" });
       cd.innerHTML = html;
@@ -933,8 +950,8 @@ function renderStory(dir) {
       + `${D.history ? `<span>Commit · ${esc(s.author)} · ${s.date}</span>` : ""}</div>`,
     subject: `<h1 class="subject">${inline(subject)}</h1>`,
     body: `<div class="body">${body}</div>`,
-    lines: `<div class="lines${over ? " over" : ""}">${D.budget === null ? `${s.lines} diff lines at U${D.context}`
-      : `${s.lines} of ${D.budget} diff lines at U${D.context}`}</div>`,
+    lines: `<div class="lines${over ? " over" : ""}">${D.budget === null ? `${s.lines} diff lines` : `${s.lines} of ${D.budget} diff lines`}
+      with ${plural(D.context, "line")} of context</div>`,
     fates: `<div class="fates">${fatesHtml(STATS[state.step])}</div>`,
     files: s.files.length || !s.all.length ? `<ul class="filelist">${files}</ul>`
       : `<p class="hiddenonly">This step only changes hidden files (${plural(s.all.length, "file")}).</p>`,
@@ -1050,7 +1067,11 @@ function settle() {
   }
 }
 
+// Set by reveal(): a line to keep at the same height in the stage.
+let hold = null;
 function anchorOf(model) {
+  if (hold && model.cards.some((c) => c.rows.some((r) => r.key === hold.key))) return hold.key;
+  hold = null;
   // A file key from following a file lands on that file's first change.
   const card = state.focus && model.cards.find((c) => c.key === state.focus);
   if (card) {
@@ -1201,7 +1222,8 @@ function anchorTop(key) {
 }
 function desiredScroll(key) {
   const max = stage.scrollHeight - stage.clientHeight;
-  return Math.max(0, Math.min(max, anchorTop(key) - stage.clientHeight * 0.22 - ROW_H * 3));
+  const offset = hold && hold.key === key ? hold.top : stage.clientHeight * 0.22 + ROW_H * 3;
+  return Math.max(0, Math.min(max, anchorTop(key) - offset));
 }
 function scrollToAnchor(key) { stage.scrollTop = desiredScroll(key); }
 
@@ -1221,7 +1243,8 @@ function followScroll(key, my, duration) {
 // ---------- Chrome ----------
 
 function updateChrome() {
-  $("ctx").textContent = state.full ? "all" : "U" + state.ctx;
+  $("ctx").textContent = state.full ? "all" : plural(state.ctx, "line");
+  $("ctx").title = state.full ? "Showing whole files" : `Showing ${plural(state.ctx, "unchanged line")} around each change`;
   $("full").classList.toggle("on", state.full);
   $("prev").disabled = nextShown(state.step, -1) == null;
   $("next").disabled = nextShown(state.step, 1) == null;
@@ -1378,10 +1401,25 @@ addEventListener("popstate", (e) => {
   go(dir);
 });
 function setContext(fn) {
-  const old = [state.ctx, state.full];
+  const old = [state.ctx, state.full, state.revealed.size];
   fn();
-  if (old[0] !== state.ctx || old[1] !== state.full) go(0);
+  if (old[0] !== state.ctx || old[1] !== state.full || old[2] !== state.revealed.size) go(0);
 }
+// Open one gap. The line above it stays put on screen, so the new lines
+// unfold from where the click was.
+function reveal(r) {
+  const key = r.above ?? r.below;
+  const el = key && stage.querySelector(`[data-key="${CSS.escape(key)}"]`);
+  hold = el ? { key, top: el.getBoundingClientRect().top - stage.getBoundingClientRect().top } : null;
+  setContext(() => { for (const id of r.ids) state.revealed.add(id); });
+}
+stage.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-reveal]");
+  const r = b && b.closest(".row")?._r;
+  if (!r) return;
+  e.stopPropagation();
+  reveal(r);
+});
 
 // :focus-visible can't tell these apart: any key press turns it on.
 let clickedRows = null;
@@ -1422,7 +1460,7 @@ document.addEventListener("keydown", (e) => {
   else if (k === "k" || k === "ArrowUp") { stage.scrollBy({ top: -ROW_H * 3 }); }
   else if (k === "+" || k === "=") setContext(() => { state.full = false; state.ctx += 3; });
   else if (k === "-" || k === "_") setContext(() => { state.full = false; state.ctx = Math.max(0, state.ctx - 3); });
-  else if (k === "0") setContext(() => { state.full = false; state.ctx = D.context; });
+  else if (k === "0") setContext(() => { state.full = false; state.ctx = D.context; state.revealed.clear(); });
   else if (k === "f") setContext(() => { state.full = !state.full; });
   else if (k === "t") toggleTheme();
   else if (k === "/") toggleFiles(true);
@@ -1849,7 +1887,7 @@ if (D.history) {
 }
 $("status").textContent = D.valid ? "Valid" : "Invalid";
 $("status").className = "tag " + (D.valid ? "valid" : "invalid");
-$("status").title = D.valid ? `Every step fits ${D.budget} lines at U${D.context}` : D.issues.join("\n");
+$("status").title = D.valid ? `Every step fits ${D.budget} diff lines with ${plural(D.context, "line")} of context` : D.issues.join("\n");
 $("scratch").hidden = !D.fromScratch;
 if (D.partial) {
   const n = D.omitted.length;

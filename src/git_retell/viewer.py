@@ -159,7 +159,7 @@ def view(
             content = slide(story, commits, index, context=context, pathspecs=pathspecs)
             cached = (index, context)
         terminal = shutil.get_terminal_size()
-        label = f"{status}{index + 1}/{len(commits)} U{context}"
+        label = f"{status}{index + 1}/{len(commits)} context {context}"
         if pathspecs is not None:
             label += f" filtered {position + 1}/{len(steps)}"
         frame, offset, height, bottom = page(

@@ -53,7 +53,7 @@ def test_paging_keeps_every_wrapped_line_accessible(columns, rows):
     offset, seen = 0, set()
     while True:
         frame, offset, height, bottom = viewer.page(
-            content, "VALID 1/2 U3", offset, columns, rows
+            content, "VALID 1/2 context 3", offset, columns, rows
         )
         width, frame_rows = viewer.dimensions(frame)
         assert width < columns and frame_rows < rows
@@ -64,9 +64,11 @@ def test_paging_keeps_every_wrapped_line_accessible(columns, rows):
             break
         offset += height
     assert seen == set(range(len(expected)))
-    _, offset, _, bottom = viewer.page(content, "VALID 1/2 U3", 99999, columns, rows)
+    _, offset, _, bottom = viewer.page(
+        content, "VALID 1/2 context 3", 99999, columns, rows
+    )
     assert offset == bottom
-    assert viewer.page(content, "VALID 1/2 U3", -100, columns, rows)[1] == 0
+    assert viewer.page(content, "VALID 1/2 context 3", -100, columns, rows)[1] == 0
 
 
 def test_context_changes_view_but_not_validation(repo, tmp_path):
@@ -120,9 +122,9 @@ def test_viewer_context_paging_and_resize(repo, tmp_path, monkeypatch):
 
     monkeypatch.setattr(viewer.click, "getchar", key)
     viewer.view(retelling)
-    assert "1/2 U6" in outputs[1] and "2/2 U6" in outputs[2]
-    assert "2/2 U0" in outputs[4] and "2/2 U0" in outputs[5]
-    assert "2/2 U3" in outputs[6]
+    assert "1/2 context 6" in outputs[1] and "2/2 context 6" in outputs[2]
+    assert "2/2 context 0" in outputs[4] and "2/2 context 0" in outputs[5]
+    assert "2/2 context 3" in outputs[6]
     assert outputs[7] != outputs[6] and outputs[8] == outputs[6]
     assert outputs[9] != outputs[8] and outputs[10] == outputs[8]
     assert "+replacement" in outputs[11]  # End reaches the actual changed line.
@@ -147,9 +149,9 @@ def test_space_pages_before_advancing(repo, tmp_path, monkeypatch):
     keys = iter([" ", "G", " ", "\x1b[D", "\x1b[6~", "\x1b[5~", "q"])
     monkeypatch.setattr(viewer.click, "getchar", lambda: next(keys))
     viewer.view(refresh(retelling))
-    assert "1/2 U3" in outputs[1] and outputs[1] != outputs[0]
-    assert "2/2 U3" in outputs[3]
-    assert "1/2 U3" in outputs[4]
+    assert "1/2 context 3" in outputs[1] and outputs[1] != outputs[0]
+    assert "2/2 context 3" in outputs[3]
+    assert "1/2 context 3" in outputs[4]
     assert outputs[5] != outputs[4] and outputs[6] == outputs[4]
 
 
@@ -178,11 +180,11 @@ def test_viewer_uses_initial_context_and_revalidates(
     monkeypatch.setattr(viewer.click, "getchar", lambda: next(keys))
     viewer.view(refresh(retelling), context=override)
     initial = 0 if override is None else override
-    assert f"1/1 U{initial}" in outputs[0]
-    assert f"INVALID 1/1 U{initial + 3}" in outputs[1]
+    assert f"1/1 context {initial}" in outputs[0]
+    assert f"INVALID 1/1 context {initial + 3}" in outputs[1]
     assert outputs[2] == outputs[0]
     if override is None:
-        assert "VALID 1/1 U0" in outputs[0] and "INVALID" not in outputs[0]
+        assert "VALID 1/1 context 0" in outputs[0] and "INVALID" not in outputs[0]
     assert refresh(retelling).context == 0
 
 

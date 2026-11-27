@@ -740,6 +740,7 @@ def web(
     \b
     Keys: right/left or n/p: next/previous step. j/k: scroll.
     +/-: add/remove 3 context lines; 0: reset; f: toggle whole files.
+    Clicking a collapsed gap's count shows its lines; 0 hides them again.
     /: choose which files to show. Home/End: first/last step.
     Shift+right/left: next chapter/start of chapter. ?: help.
 
