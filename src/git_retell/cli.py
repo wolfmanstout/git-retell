@@ -44,6 +44,11 @@ def cli():
     The first tree is EXACTLY B and the last must be EXACTLY H. Intermediate
     code need not follow the original development history or pass every check.
 
+    The web viewer renders message bodies as Markdown: CommonMark plus GitHub
+    tables and ~~strikethrough~~, with bare URLs linked. Raw HTML shows as
+    text and images are not shown. Show and view print bodies as written, so
+    keep them readable as plain text, such as by aligning table columns.
+
     To group steps into chapters, end the message of a chapter's first step
     with a trailer such as "Chapter: Parsing the config" in the final
     paragraphs, alongside or just before other trailers such as
@@ -763,6 +768,7 @@ def web(
     take Git pathspecs and choose the files shown at first. The page still
     embeds every file, so viewers can show the rest.
 
+    Message bodies render as Markdown, including tables; see git-retell --help.
     The page embeds every file version it shows, needs no server or network,
     and can be shared as a single file. It is a snapshot; rerun after editing.
 

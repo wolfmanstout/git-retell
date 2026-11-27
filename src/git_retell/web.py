@@ -494,8 +494,15 @@ def page(data: dict) -> str:
         .replace(" ", "\\u2028")
         .replace(" ", "\\u2029")
     )
-    title = html.escape(f"{data['name']} · Git Retell")
-    return template.replace("__TITLE__", title).replace("__DATA__", encoded)
+    # The page inlines its Markdown renderer so it works offline and fetches nothing.
+    library = resources.files("git_retell").joinpath("markdown-it.min.js")
+    values = {
+        "__TITLE__": html.escape(f"{data['name']} · Git Retell"),
+        "__DATA__": encoded,
+        "__MARKDOWN_IT__": library.read_text("utf-8"),
+    }
+    # One pass, so a placeholder inside repository text or the library stays put.
+    return re.sub("|".join(values), lambda m: values[m.group()], template)
 
 
 def web(

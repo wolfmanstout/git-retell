@@ -1,5 +1,6 @@
 import json
 import os
+from pathlib import Path
 
 from click.testing import CliRunner
 
@@ -77,12 +78,27 @@ def test_highlighting_spans_multiline_tokens():
 def test_page_escapes_repository_text(repo, tmp_path):
     retelling, path = example(repo, tmp_path)
     (path / "code.txt").write_text("</script><script>alert(1)</script>\n")
-    commit(path, "</script> in a message")
+    commit(path, "</script> in a message\n\nMentions __MARKDOWN_IT__ and __DATA__.")
     document = web.page(web.payload(refresh(retelling)))
-    assert document.count("</script>") == 2
+    assert document.count("</script>") == 3
     start = document.index('type="application/json">') + len('type="application/json">')
     data = json.loads(document[start : document.index("</script>", start)])
     assert data["slides"][0]["subject"] == "</script> in a message"
+    assert data["slides"][0]["body"].startswith(
+        "Mentions __MARKDOWN_IT__ and __DATA__."
+    )
+
+
+def test_page_inlines_markdown_renderer(repo, tmp_path):
+    retelling, path = example(repo, tmp_path)
+    (path / "code.txt").write_text("after\n")
+    commit(path, "Finish")
+    document = web.page(web.payload(refresh(retelling)))
+    library = (Path(web.__file__).parent / "markdown-it.min.js").read_text()
+    # Inlined as is, the library must not end its script element or start
+    # the "double-escaped" state in which a later </script> would not end it.
+    assert "</script" not in library.lower() and "<script" not in library.lower()
+    assert library in document and "sourceMappingURL" not in library
 
 
 def test_web_command_writes_page(repo, tmp_path):
