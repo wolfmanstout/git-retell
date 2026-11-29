@@ -115,6 +115,7 @@ header.bar {
 }
 .tag.valid { color: var(--add); border-color: color-mix(in srgb, var(--add) 40%, transparent); }
 .tag.invalid { color: var(--del); border-color: color-mix(in srgb, var(--del) 40%, transparent); }
+.tag svg { width: 10px; height: 10px; margin: 0 4px -1px -1px; }
 .spacer { flex: 1; }
 .controls { display: flex; gap: 6px; align-items: center; }
 .btn {
@@ -505,7 +506,6 @@ kbd { font: 11px ui-monospace, Menlo, monospace; }
 <header class="bar">
   <div class="brand">Git Retell <span id="name"></span></div>
   <span class="tag" id="kind">Synthetic</span>
-  <span class="tag" id="status"></span>
   <span class="tag" id="scratch" hidden title="Starts from an empty tree, not a real base commit">From scratch</span>
   <button class="tag" id="partial" hidden>Partial</button>
   <div class="spacer"></div>
@@ -1902,11 +1902,14 @@ $("name").textContent = D.name;
 if (D.history) {
   $("kind").textContent = "History";
   $("kind").title = "Real commits, not a retelling; nothing is validated";
-  $("status").hidden = true;
+} else {
+  // Validity rides on the kind tag: a check or a cross, with details on hover.
+  const mark = D.valid ? "M2.5 8.5 6.5 12.5 13.5 4" : "M4 4l8 8M12 4l-8 8";
+  $("kind").innerHTML = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${mark}"/></svg>Synthetic<span class="sr-only">, ${D.valid ? "valid" : "invalid"}</span>`;
+  $("kind").className = "tag " + (D.valid ? "valid" : "invalid");
+  $("kind").title = (D.valid ? `Valid synthetic retelling: every step fits ${D.budget} diff lines with ${plural(D.context, "line")} of context`
+    : "Invalid synthetic retelling:\n" + D.issues.join("\n"));
 }
-$("status").textContent = D.valid ? "Valid" : "Invalid";
-$("status").className = "tag " + (D.valid ? "valid" : "invalid");
-$("status").title = D.valid ? `Every step fits ${D.budget} diff lines with ${plural(D.context, "line")} of context` : D.issues.join("\n");
 $("scratch").hidden = !D.fromScratch;
 if (D.partial) {
   const n = D.omitted.length;
